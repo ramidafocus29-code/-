@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>โปรแกรมเปลี่ยนสีพื้นหลัง PDF และรูปภาพ</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Prompt & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <!-- PDF.js (Reliable CDN) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    
+    <!-- jsPDF (Reliable CDN) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <!-- JSZip for downloading multiple images cleanly -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Prompt', 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        /* Custom scrollbar for preview container */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .checkerboard-bg {
+            background-color: #ffffff;
+            background-image: linear-gradient(45deg, #e2e8f0 25%, transparent 25%),
+                              linear-gradient(-45deg, #e2e8f0 25%, transparent 25%),
+                              linear-gradient(45deg, transparent 75%, #e2e8f0 75%),
+                              linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-200">
+                    <i class="fa-solid fa-fill-drip text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg sm:text-xl text-slate-900 leading-tight">BG Color Studio</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">เปลี่ยนสีพื้นหลัง PDF & รูปภาพ (ประมวลผลในเครื่อง 100%)</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3">
+                <span class="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <i class="fa-solid fa-shield-halved"></i> ปลอดภัย ไฟล์ไม่ถูกอัปโหลดออกนอกเครื่อง
+                </span>
+                <button id="btnResetAll" class="px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 transition flex items-center gap-1.5" title="ล้างข้อมูลทั้งหมด">
+                    <i class="fa-solid fa-rotate-right"></i>
+                    <span class="hidden sm:inline">เริ่มใหม่</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Notification Toast / Message Box -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        
+        <!-- Upload Section (Shown when no file is loaded, or collapsible) -->
+        <div id="uploadSection" class="mb-6">
+            <div id="dropZone" class="border-2 border-dashed border-indigo-300 hover:border-indigo-500 bg-white hover:bg-indigo-50/40 rounded-2xl p-8 sm:p-12 text-center transition-all cursor-pointer shadow-sm group">
+                <input type="file" id="fileInput" accept=".pdf,image/png,image/jpeg,image/jpg,image/webp" class="hidden">
+                <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-indigo-50 text-indigo-600 group-hover:scale-110 transition-transform flex items-center justify-center">
+                    <i class="fa-solid fa-cloud-arrow-up text-3xl"></i>
+                </div>
+                <h2 class="text-lg sm:text-xl font-semibold text-slate-800 mb-2">ลากไฟล์มาวางที่นี่ หรือ คลิกเพื่อเลือกไฟล์</h2>
+                <p class="text-sm text-slate-500 max-w-md mx-auto mb-4">
+                    รองรับไฟล์ <span class="font-semibold text-slate-700">PDF</span> (ทุกหน้า ไม่จำกัดขนาด), <span class="font-semibold text-slate-700">PNG, JPG, WEBP</span>
+                </p>
+                <button type="button" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-xl shadow-sm transition inline-flex items-center gap-2">
+                    <i class="fa-solid fa-folder-open"></i> เลือกไฟล์จากอุปกรณ์
+                </button>
+            </div>
+        </div>
+
+        <!-- Editor & Preview Grid (Hidden until file is loaded) -->
+        <div id="workspaceSection" class="hidden grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <!-- Left Sidebar: Controls -->
+            <div class="lg:col-span-4 space-y-5">
+                
+                <!-- File Info Card -->
+                <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div id="fileTypeIcon" class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                                <i class="fa-solid fa-file-pdf text-lg"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <p id="fileNameDisplay" class="text-sm font-semibold text-slate-800 truncate">document.pdf</p>
+                                <p id="fileMetaDisplay" class="text-xs text-slate-500">ทั้งหมด 5 หน้า • ขนาดต้นฉบับ</p>
+                            </div>
+                        </div>
+                        <button id="btnChangeFile" class="text-xs font-medium text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg shrink-0 transition">
+                            เปลี่ยนไฟล์
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Color Picker & Hex Code Card -->
+                <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-semibold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-palette text-indigo-600"></i> เลือกสีพื้นหลังใหม่
+                        </h3>
+                        <span id="colorPreviewBadge" class="w-6 h-6 rounded-full border border-slate-300 shadow-inner" style="background-color: #E8F5E9;"></span>
+                    </div>
+
+                    <!-- Color Input & Hex Text Input -->
+                    <div class="flex items-center gap-3">
+                        <div class="relative w-14 h-11 rounded-xl overflow-hidden border border-slate-300 shadow-sm shrink-0">
+                            <input type="color" id="colorPicker" value="#E8F5E9" class="absolute -inset-2 w-20 h-16 cursor-pointer border-0 p-0">
+                        </div>
+                        <div class="flex-1">
+                            <label for="hexInput" class="block text-xs font-medium text-slate-500 mb-1">รหัสสี (Hex Code)</label>
+                            <div class="relative flex items-center">
+                                <input type="text" id="hexInput" value="#E8F5E9" maxlength="7" placeholder="#FFFFFF"
+                                    class="w-full px-3 py-2 text-sm font-mono uppercase bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
+                                <button id="btnCopyHex" class="absolute right-2 text-slate-400 hover:text-slate-700 p-1" title="คัดลอกโค้ดสี">
+                                    <i class="fa-regular fa-copy"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Quick Preset Swatches -->
+                    <div>
+                        <p class="text-xs font-medium text-slate-500 mb-2">สีแนะนำ (ถนอมสายตา / เอกสาร)</p>
+                        <div class="grid grid-cols-5 gap-2" id="presetSwatches">
+                            <button type="button" data-color="#E8F5E9" class="swatch-btn group flex flex-col items-center gap-1 p-1.5 rounded-xl border border-slate-200 hover:border-indigo-500 transition" title="เขียวถนอมสายตา (#E8F5E9)">
+                                <span class="w-full h-6 rounded-lg border border-slate-300" style="background-color: #E8F5E9;"></span>
+                                <span class="text-[10px] text-slate-600 truncate w-full text-center">เขียวอ่อน</span>
+                            </button>
+                            <button type="button" data-color="#FFF8E1" class="swatch-btn group flex flex-col items-center gap-1 p-1.5 rounded-xl border border-slate-200 hover:border-indigo-500 transition" title="ครีมอุ่น (#FFF8E1)">
+                                <span class="w-full h-6 rounded-lg border border-slate-300" style="background-color: #FFF8E1;"></span>
+                                <span class="text-[10px] text-slate-600 truncate w-full text-center">ครีมอุ่น</span>
+                            </button>
+                            <button type="button" data-color="#E3F2FD" class="swatch-btn group flex flex-col items-center gap-1 p-1.5 rounded-xl border border-slate-200 hover:border-indigo-500 transition" title="ฟ้าพาสเทล (#E3F2FD)">
+                                <span class="w-full h-6 rounded-lg border border-slate-300" style="background-color: #E3F2FD;"></span>
+                                <span class="text-[10px] text-slate-600 truncate w-full text-center">ฟ้าอ่อน</span>
+                            </button>
+                            <button type="button" data-color="#F3E5F5" class="swatch-btn group flex flex-col items-center gap-1 p-1.5 rounded-xl border border-slate-200 hover:border-indigo-500 transition" title="ม่วงพาสเทล (#F3E5F5)">
+                                <span class="w-full h-6 rounded-lg border border-slate-300" style="background-color: #F3E5F5;"></span>
+                                <span class="text-[10px] text-slate-600 truncate w-full text-center">ม่วงอ่อน</span>
+                            </button>
+                            <button type="button" data-color="#FFFFFF" class="swatch-btn group flex flex-col items-center gap-1 p-1.5 rounded-xl border border-slate-200 hover:border-indigo-500 transition" title="ขาวบริสุทธิ์ (#FFFFFF)">
+                                <span class="w-full h-6 rounded-lg border border-slate-300" style="background-color: #FFFFFF;"></span>
+                                <span class="text-[10px] text-slate-600 truncate w-full text-center">ขาว</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Blend Mode & Intensity Card -->
+                <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+                    <h3 class="font-semibold text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-sliders text-indigo-600"></i> โหมดการลงสีพื้นหลัง
+                    </h3>
+
+                    <div class="space-y-2">
+                        <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 transition has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/40">
+                            <input type="radio" name="blendMode" value="multiply" checked class="mt-1 text-indigo-600 focus:ring-indigo-500">
+                            <div>
+                                <span class="block text-sm font-medium text-slate-800">ย้อมสีกระดาษ (Multiply Tint)</span>
+                                <span class="block text-xs text-slate-500">เหมาะกับ PDF/เอกสารพื้นขาว ตัวอักษรสีดำจะยังคมชัดเหมือนเดิม</span>
+                            </div>
+                        </label>
+
+                        <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 transition has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/40">
+                            <input type="radio" name="blendMode" value="behind" class="mt-1 text-indigo-600 focus:ring-indigo-500">
+                            <div>
+                                <span class="block text-sm font-medium text-slate-800">เติมพื้นหลังโปร่งใส (Solid Behind)</span>
+                                <span class="block text-xs text-slate-500">เหมาะกับไฟล์ PNG พื้นหลังโปร่งใส เติมสีทึบด้านหลังภาพ</span>
+                            </div>
+                        </label>
+
+                        <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 transition has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/40">
+                            <input type="radio" name="blendMode" value="replaceWhite" class="mt-1 text-indigo-600 focus:ring-indigo-500">
+                            <div>
+                                <span class="block text-sm font-medium text-slate-800">แทนที่สีขาวอัจฉริยะ (Smart White Replace)</span>
+                                <span class="block text-xs text-slate-500">เปลี่ยนเฉพาะพิกเซลสีขาว/สว่างให้เป็นสีใหม่ คงสีรูปภาพอื่นๆ ไว้</span>
+                            </div>
+                        </label>
+                    </div>
+
+                    <!-- Intensity / Tolerance Slider -->
+                    <div class="pt-2">
+                        <div class="flex justify-between text-xs font-medium text-slate-600 mb-1.5">
+                            <span id="sliderLabel">ความเข้มของสีพื้นหลัง</span>
+                            <span id="sliderValueDisplay" class="font-mono text-indigo-600 font-semibold">100%</span>
+                        </div>
+                        <input type="range" id="intensitySlider" min="10" max="100" value="100" class="w-full accent-indigo-600 cursor-pointer">
+                    </div>
+                </div>
+
+                <!-- Export / Download Card -->
+                <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3">
+                    <h3 class="font-semibold text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-download text-indigo-600"></i> บันทึกและดาวน์โหลด
+                    </h3>
+                    <p class="text-xs text-slate-500">รักษาขนาดหน้ากระดาษและสัดส่วนต้นฉบับ 100% ไม่มีส่วนใดขาดหาย</p>
+
+                    <div class="grid grid-cols-1 gap-2.5 pt-1">
+                        <button id="btnDownloadPDF" class="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-medium text-sm rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-file-pdf text-base"></i>
+                            <span>ดาวน์โหลดเป็นไฟล์ PDF (ครบทุกหน้า)</span>
+                        </button>
+
+                        <div class="grid grid-cols-2 gap-2">
+                            <button id="btnDownloadPNG" class="py-2.5 px-3 bg-slate-800 hover:bg-slate-900 text-white font-medium text-xs sm:text-sm rounded-xl shadow-sm transition flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-image"></i>
+                                <span id="pngBtnText">โหลดรูป PNG</span>
+                            </button>
+                            <button id="btnDownloadJPG" class="py-2.5 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-medium text-xs sm:text-sm rounded-xl shadow-sm transition flex items-center justify-center gap-1.5">
+                                <i class="fa-regular fa-image"></i>
+                                <span id="jpgBtnText">โหลดรูป JPG</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Right Area: Live Multi-Page / Full Preview -->
+            <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
+                
+                <!-- Preview Toolbar -->
+                <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-2">
+                        <span class="text-sm font-semibold text-slate-700">ตัวอย่างผลลัพธ์จริง</span>
+                        <span id="pageCountBadge" class="px-2.5 py-0.5 text-xs font-medium bg-indigo-100 text-indigo-700 rounded-full">1 หน้า</span>
+                    </div>
+
+                    <!-- Zoom & View Controls -->
+                    <div class="flex items-center gap-2">
+                        <button id="btnZoomOut" class="w-8 h-8 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 flex items-center justify-center transition" title="ย่อ">
+                            <i class="fa-solid fa-magnifying-glass-minus text-xs"></i>
+                        </button>
+                        <span id="zoomLevelText" class="text-xs font-mono font-medium text-slate-600 w-12 text-center">100%</span>
+                        <button id="btnZoomIn" class="w-8 h-8 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 flex items-center justify-center transition" title="ขยาย">
+                            <i class="fa-solid fa-magnifying-glass-plus text-xs"></i>
+                        </button>
+                        <button id="btnFitWidth" class="px-2.5 h-8 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-medium text-slate-600 transition">
+                            พอดีจอ
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Scrollable Canvas Container -->
+                <div id="previewScrollArea" class="p-4 sm:p-6 bg-slate-200/70 overflow-auto max-h-[78vh] min-h-[450px] flex flex-col items-center gap-6 checkerboard-bg">
+                    <!-- Rendered pages will be injected here -->
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Fullscreen Progress Overlay Modal -->
+    <div id="progressModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-100 text-center space-y-4">
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                <i class="fa-solid fa-circle-notch fa-spin text-2xl"></i>
+            </div>
+            <div>
+                <h3 id="progressTitle" class="text-lg font-bold text-slate-800">กำลังประมวลผลไฟล์...</h3>
+                <p id="progressSubtitle" class="text-sm text-slate-500 mt-1">กรุณารอสักครู่ ระบบกำลังจัดการทุกหน้าอย่างละเอียด</p>
+            </div>
+            <div class="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
+                <div id="progressBar" class="bg-indigo-600 h-full rounded-full transition-all duration-200" style="width: 0%"></div>
+            </div>
+            <p id="progressPercent" class="text-xs font-mono font-semibold text-indigo-600">0%</p>
+        </div>
+    </div>
+
+    <script>
+        // Initialize PDF.js Worker
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        // Application State
+        const state = {
+            fileType: null, // 'pdf' or 'image'
+            fileName: '',
+            originalPages: [], // Array of { canvas, width, height, pageNum }
+            bgColor: '#E8F5E9',
+            blendMode: 'multiply', // 'multiply', 'behind', 'replaceWhite'
+            intensity: 100, // 10 to 100
+            zoom: 1.0,
+            isProcessing: false
+        };
+
+        // DOM Elements
+        const els = {
+            uploadSection: document.getElementById('uploadSection'),
+            workspaceSection: document.getElementById('workspaceSection'),
+            dropZone: document.getElementById('dropZone'),
+            fileInput: document.getElementById('fileInput'),
+            fileNameDisplay: document.getElementById('fileNameDisplay'),
+            fileMetaDisplay: document.getElementById('fileMetaDisplay'),
+            fileTypeIcon: document.getElementById('fileTypeIcon'),
+            btnChangeFile: document.getElementById('btnChangeFile'),
+            btnResetAll: document.getElementById('btnResetAll'),
+            
+            colorPicker: document.getElementById('colorPicker'),
+            hexInput: document.getElementById('hexInput'),
+            colorPreviewBadge: document.getElementById('colorPreviewBadge'),
+            btnCopyHex: document.getElementById('btnCopyHex'),
+            presetSwatches: document.querySelectorAll('.swatch-btn'),
+            
+            blendRadios: document.querySelectorAll('input[name="blendMode"]'),
+            intensitySlider: document.getElementById('intensitySlider'),
+            sliderLabel: document.getElementById('sliderLabel'),
+            sliderValueDisplay: document.getElementById('sliderValueDisplay'),
+            
+            previewScrollArea: document.getElementById('previewScrollArea'),
+            pageCountBadge: document.getElementById('pageCountBadge'),
+            btnZoomIn: document.getElementById('btnZoomIn'),
+            btnZoomOut: document.getElementById('btnZoomOut'),
+            btnFitWidth: document.getElementById('btnFitWidth'),
+            zoomLevelText: document.getElementById('zoomLevelText'),
+            
+            btnDownloadPDF: document.getElementById('btnDownloadPDF'),
+            btnDownloadPNG: document.getElementById('btnDownloadPNG'),
+            btnDownloadJPG: document.getElementById('btnDownloadJPG'),
+            pngBtnText: document.getElementById('pngBtnText'),
+            jpgBtnText: document.getElementById('jpgBtnText'),
+            
+            progressModal: document.getElementById('progressModal'),
+            progressTitle: document.getElementById('progressTitle'),
+            progressSubtitle: document.getElementById('progressSubtitle'),
+            progressBar: document.getElementById('progressBar'),
+            progressPercent: document.getElementById('progressPercent'),
+            toastContainer: document.getElementById('toastContainer')
+        };
+
+        // Helper: Show Toast Notification
+        function showToast(message, type = 'info') {
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                info: 'bg-slate-800 text-white'
+            };
+            const icons = {
+                success: 'fa-circle-check',
+                error: 'fa-circle-exclamation',
+                info: 'fa-circle-info'
+            };
+            toast.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 text-sm font-medium pointer-events-auto transform transition-all duration-300 translate-y-2 opacity-0`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${message}</span>`;
+            
+            els.toastContainer.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // Helper: Progress Modal Control
+        function setProgress(visible, title = '', subtitle = '', percent = 0) {
+            if (visible) {
+                els.progressTitle.textContent = title;
+                els.progressSubtitle.textContent = subtitle;
+                els.progressBar.style.width = `${percent}%`;
+                els.progressPercent.textContent = `${Math.round(percent)}%`;
+                els.progressModal.classList.remove('hidden');
+                els.progressModal.classList.add('flex');
+            } else {
+                els.progressModal.classList.add('hidden');
+                els.progressModal.classList.remove('flex');
+            }
+        }
+
+        // Helper: Parse Hex to RGB
+        function hexToRgb(hex) {
+            const cleanHex = hex.replace('#', '');
+            const bigint = parseInt(cleanHex, 16);
+            return {
+                r: (bigint >> 16) & 255,
+                g: (bigint >> 8) & 255,
+                b: bigint & 255
+            };
+        }
+
+        // Helper: Validate Hex Color
+        function normalizeHex(input) {
+            let val = input.trim().toUpperCase();
+            if (!val.startsWith('#')) val = '#' + val;
+            if (/^#[0-9A-F]{6}$/.test(val)) return val;
+            if (/^#[0-9A-F]{3}$/.test(val)) {
+                return '#' + val[1] + val[1] + val[2] + val[2] + val[3] + val[3];
+            }
+            return null;
+        }
+
+        // Update Color Across UI & Re-render
+        function updateColor(newHex, triggerRender = true) {
+            const validHex = normalizeHex(newHex);
+            if (!validHex) return false;
+
+            state.bgColor = validHex;
+            els.colorPicker.value = validHex;
+            els.hexInput.value = validHex;
+            els.colorPreviewBadge.style.backgroundColor = validHex;
+
+            if (triggerRender && state.originalPages.length > 0) {
+                renderAllPreviews();
+            }
+            return true;
+        }
+
+        // Core Image Processing Function: Applies Background Color cleanly to a Canvas
+        function processPageCanvas(sourceCanvas, targetCanvas) {
+            const width = sourceCanvas.width;
+            const height = sourceCanvas.height;
+            targetCanvas.width = width;
+            targetCanvas.height = height;
+
+            const ctx = targetCanvas.getContext('2d', { willReadFrequently: true });
+            ctx.clearRect(0, 0, width, height);
+
+            const rgb = hexToRgb(state.bgColor);
+            const alpha = state.intensity / 100;
+
+            if (state.blendMode === 'behind') {
+                // 1. Fill solid background color behind transparent image
+                ctx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`;
+                ctx.fillRect(0, 0, width, height);
+                ctx.drawImage(sourceCanvas, 0, 0);
+
+            } else if (state.blendMode === 'multiply') {
+                // 2. White base + Original Image + Multiply Tint Overlay
+                // Ensures transparent PDF pages have a crisp base and black text remains razor-sharp
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fillRect(0, 0, width, height);
+                ctx.drawImage(sourceCanvas, 0, 0);
+
+                ctx.save();
+                ctx.globalCompositeOperation = 'multiply';
+                ctx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`;
+                ctx.fillRect(0, 0, width, height);
+                ctx.restore();
+
+            } else if (state.blendMode === 'replaceWhite') {
+                // 3. Smart White/Light Pixel Replacement
+                ctx.drawImage(sourceCanvas, 0, 0);
+                const imgData = ctx.getImageData(0, 0, width, height);
+                const data = imgData.data;
+
+                // Threshold controlled by slider (intensity 10-100 maps to tolerance 15-95)
+                const tolerance = 15 + (state.intensity / 100) * 80;
+                const minChannel = 255 - tolerance;
+
+                for (let i = 0; i < data.length; i += 4) {
+                    const r = data[i];
+                    const g = data[i + 1];
+                    const b = data[i + 2];
+                    const a = data[i + 3];
+
+                    if (a < 30) {
+                        // Transparent pixel -> fill with target color
+                        data[i] = rgb.r;
+                        data[i + 1] = rgb.g;
+                        data[i + 2] = rgb.b;
+                        data[i + 3] = 255;
+                    } else if (r >= minChannel && g >= minChannel && b >= minChannel) {
+                        // Calculate smooth blend factor based on how close to pure white the pixel is
+                        const brightness = (r + g + b) / 3;
+                        const weight = Math.min(1, Math.max(0, (brightness - minChannel) / Math.max(1, tolerance)));
+                        
+                        data[i] = Math.round(r * (1 - weight) + rgb.r * weight);
+                        data[i + 1] = Math.round(g * (1 - weight) + rgb.g * weight);
+                        data[i + 2] = Math.round(b * (1 - weight) + rgb.b * weight);
+                    }
+                }
+                ctx.putImageData(imgData, 0, 0);
+            }
+        }
+
+        // Render all pages into the Preview Area
+        function renderAllPreviews() {
+            const wrappers = els.previewScrollArea.querySelectorAll('.page-preview-wrapper');
+            wrappers.forEach((wrapper, idx) => {
+                const displayCanvas = wrapper.querySelector('canvas');
+                const sourceObj = state.originalPages[idx];
+                if (sourceObj && displayCanvas) {
+                    processPageCanvas(sourceObj.canvas, displayCanvas);
+                    applyZoomToCanvas(displayCanvas, sourceObj.width, sourceObj.height);
+                }
+            });
+        }
+
+        // Apply Zoom Sizing without losing native canvas resolution
+        function applyZoomToCanvas(canvas, nativeWidth, nativeHeight) {
+            // Base display width fits comfortably inside container
+            const containerWidth = Math.max(280, els.previewScrollArea.clientWidth - 48);
+            const baseScale = Math.min(1, containerWidth / nativeWidth);
+            const finalWidth = Math.round(nativeWidth * baseScale * state.zoom);
+            canvas.style.width = `${finalWidth}px`;
+            canvas.style.height = 'auto';
+        }
+
+        function updateZoomDisplay() {
+            els.zoomLevelText.textContent = `${Math.round(state.zoom * 100)}%`;
+            const wrappers = els.previewScrollArea.querySelectorAll('.page-preview-wrapper');
+            wrappers.forEach((wrapper, idx) => {
+                const displayCanvas = wrapper.querySelector('canvas');
+                const sourceObj = state.originalPages[idx];
+                if (sourceObj && displayCanvas) {
+                    applyZoomToCanvas(displayCanvas, sourceObj.width, sourceObj.height);
+                }
+            });
+        }
+
+        // Build Preview DOM Containers
+        function buildPreviewDOM() {
+            els.previewScrollArea.innerHTML = '';
+            state.originalPages.forEach((pageObj, index) => {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'page-preview-wrapper flex flex-col items-center gap-2 max-w-full';
+
+                const canvasFrame = document.createElement('div');
+                canvasFrame.className = 'bg-white shadow-lg rounded-lg overflow-hidden border border-slate-300 transition-all';
+
+                const canvas = document.createElement('canvas');
+                canvas.className = 'block max-w-none';
+                
+                canvasFrame.appendChild(canvas);
+                wrapper.appendChild(canvasFrame);
+
+                // Page label & individual download button
+                const footerBar = document.createElement('div');
+                footerBar.className = 'flex items-center justify-between w-full px-1 text-xs text-slate-600';
+                footerBar.innerHTML = `
+                    <span class="font-medium">หน้าที่ ${index + 1} / ${state.originalPages.length} (${pageObj.width}×${pageObj.height} px)</span>
+                    <button type="button" class="btn-single-dl text-indigo-600 hover:text-indigo-800 font-medium flex items-center gap-1 hover:underline" data-index="${index}">
+                        <i class="fa-solid fa-download"></i> โหลดเฉพาะหน้านี้
+                    </button>
+                `;
+
+                wrapper.appendChild(footerBar);
+                els.previewScrollArea.appendChild(wrapper);
+            });
+
+            // Attach single-page download listeners
+            els.previewScrollArea.querySelectorAll('.btn-single-dl').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const idx = parseInt(e.currentTarget.dataset.index, 10);
+                    downloadSingleImage(idx, 'png');
+                });
+            });
+
+            renderAllPreviews();
+        }
+
+        // Load and Decode File (PDF or Image)
+        async function handleFileSelect(file) {
+            if (!file) return;
+
+            const validTypes = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+            const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+            const isImage = file.type.startsWith('image/');
+
+            if (!isPdf && !isImage) {
+                showToast('รองรับเฉพาะไฟล์ PDF, PNG, JPG และ WEBP เท่านั้น', 'error');
+                return;
+            }
+
+            state.isProcessing = true;
+            state.originalPages = [];
+            state.fileName = file.name.replace(/\.[^/.]+$/, '');
+            state.zoom = 1.0;
+            els.zoomLevelText.textContent = '100%';
+
+            try {
+                if (isPdf) {
+                    state.fileType = 'pdf';
+                    setProgress(true, 'กำลังอ่านไฟล์ PDF...', 'กำลังเตรียมความละเอียดสูงเพื่อไม่ให้ตัวอักษรขาดหาย', 5);
+
+                    const arrayBuffer = await file.arrayBuffer();
+                    const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+                    const pdfDoc = await loadingTask.promise;
+                    const numPages = pdfDoc.numPages;
+
+                    // Choose optimal render scale (2.0 for crisp text, 1.5 for very large page counts to keep memory safe)
+                    const renderScale = numPages > 30 ? 1.5 : 2.0;
+
+                    for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+                        setProgress(
+                            true,
+                            `กำลังประมวลผล PDF หน้าที่ ${pageNum} จาก ${numPages}`,
+                            'รักษาสัดส่วนและขอบกระดาษต้นฉบับครบถ้วน',
+                            (pageNum / numPages) * 95
+                        );
+
+                        const page = await pdfDoc.getPage(pageNum);
+                        const viewport = page.getViewport({ scale: renderScale });
+
+                        const offscreenCanvas = document.createElement('canvas');
+                        offscreenCanvas.width = Math.floor(viewport.width);
+                        offscreenCanvas.height = Math.floor(viewport.height);
+                        const ctx = offscreenCanvas.getContext('2d');
+
+                        await page.render({
+                            canvasContext: ctx,
+                            viewport: viewport
+                        }).promise;
+
+                        state.originalPages.push({
+                            canvas: offscreenCanvas,
+                            width: offscreenCanvas.width,
+                            height: offscreenCanvas.height,
+                            pageNum: pageNum
+                        });
+                    }
+
+                    // Auto-select Multiply mode for PDFs as it works best for documents
+                    document.querySelector('input[name="blendMode"][value="multiply"]').checked = true;
+                    state.blendMode = 'multiply';
+                    updateSliderLabel();
+
+                    els.fileTypeIcon.className = 'w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0';
+                    els.fileTypeIcon.innerHTML = '<i class="fa-solid fa-file-pdf text-lg"></i>';
+                    els.fileMetaDisplay.textContent = `ไฟล์ PDF • ทั้งหมด ${numPages} หน้า`;
+                    els.pageCountBadge.textContent = `${numPages} หน้า`;
+                    els.pngBtnText.textContent = numPages > 1 ? 'โหลด PNG (ZIP)' : 'โหลดรูป PNG';
+                    els.jpgBtnText.textContent = numPages > 1 ? 'โหลด JPG (ZIP)' : 'โหลดรูป JPG';
+
+                } else {
+                    state.fileType = 'image';
+                    setProgress(true, 'กำลังโหลดรูปภาพ...', 'กำลังอ่านความละเอียดต้นฉบับของรูปภาพ', 30);
+
+                    const img = await loadImageFromFile(file);
+                    const offscreenCanvas = document.createElement('canvas');
+                    offscreenCanvas.width = img.naturalWidth;
+                    offscreenCanvas.height = img.naturalHeight;
+                    const ctx = offscreenCanvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0);
+
+                    state.originalPages.push({
+                        canvas: offscreenCanvas,
+                        width: offscreenCanvas.width,
+                        height: offscreenCanvas.height,
+                        pageNum: 1
+                    });
+
+                    // If PNG, default to 'behind' or 'multiply' depending on transparency
+                    if (file.type === 'image/png') {
+                        document.querySelector('input[name="blendMode"][value="behind"]').checked = true;
+                        state.blendMode = 'behind';
+                    } else {
+                        document.querySelector('input[name="blendMode"][value="multiply"]').checked = true;
+                        state.blendMode = 'multiply';
+                    }
+                    updateSliderLabel();
+
+                    els.fileTypeIcon.className = 'w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0';
+                    els.fileTypeIcon.innerHTML = '<i class="fa-solid fa-file-image text-lg"></i>';
+                    els.fileMetaDisplay.textContent = `รูปภาพ • ${img.naturalWidth} × ${img.naturalHeight} px`;
+                    els.pageCountBadge.textContent = '1 รูปภาพ';
+                    els.pngBtnText.textContent = 'โหลดรูป PNG';
+                    els.jpgBtnText.textContent = 'โหลดรูป JPG';
+                }
+
+                els.fileNameDisplay.textContent = file.name;
+                els.uploadSection.classList.add('hidden');
+                els.workspaceSection.classList.remove('hidden');
+                els.workspaceSection.classList.add('grid');
+
+                buildPreviewDOM();
+                setProgress(false);
+                showToast(`นำเข้าไฟล์ "${file.name}" สำเร็จ!`, 'success');
+
+            } catch (err) {
+                console.error(err);
+                setProgress(false);
+                showToast('เกิดข้อผิดพลาดในการอ่านไฟล์ กรุณาลองใหม่อีกครั้ง', 'error');
+            } finally {
+                state.isProcessing = false;
+            }
+        }
+
+        function loadImageFromFile(file) {
+            return new Promise((resolve, reject) => {
+                const url = URL.createObjectURL(file);
+                const img = new Image();
+                img.onload = () => {
+                    URL.revokeObjectURL(url);
+                    resolve(img);
+                };
+                img.onerror = () => {
+                    URL.revokeObjectURL(url);
+                    reject(new Error('Image load failed'));
+                };
+                img.src = url;
+            });
+        }
+
+        // Export: Download as Full Multi-page PDF (No Cropping, Exact Aspect Ratio)
+        async function exportAsPDF() {
+            if (state.originalPages.length === 0 || state.isProcessing) return;
+            state.isProcessing = true;
+
+            try {
+                const { jsPDF } = window.jspdf;
+                let pdf = null;
+                const total = state.originalPages.length;
+                const tempCanvas = document.createElement('canvas');
+
+                for (let i = 0; i < total; i++) {
+                    setProgress(
+                        true,
+                        `กำลังสร้างไฟล์ PDF หน้าที่ ${i + 1} จาก ${total}`,
+                        'กำลังรวมหน้าเอกสารขนาดเต็มโดยไม่ตัดขอบ...',
+                        ((i + 1) / total) * 95
+                    );
+
+                    // Yield to UI thread so progress bar updates smoothly
+                    await new Promise(r => setTimeout(r, 15));
+
+                    const pageObj = state.originalPages[i];
+                    processPageCanvas(pageObj.canvas, tempCanvas);
+
+                    const imgData = tempCanvas.toDataURL('image/jpeg', 0.92);
+                    const pxWidth = pageObj.width;
+                    const pxHeight = pageObj.height;
+                    const orientation = pxWidth > pxHeight ? 'l' : 'p';
+
+                    if (i === 0) {
+                        pdf = new jsPDF({
+                            orientation: orientation,
+                            unit: 'px',
+                            format: [pxWidth, pxHeight],
+                            hotfixes: ['px_scaling']
+                        });
+                    } else {
+                        pdf.addPage([pxWidth, pxHeight], orientation);
+                    }
+
+                    // Place image covering 100% of the exact page dimensions
+                    pdf.addImage(imgData, 'JPEG', 0, 0, pxWidth, pxHeight, undefined, 'FAST');
+                }
+
+                setProgress(true, 'กำลังบันทึกไฟล์ PDF...', 'เตรียมดาวน์โหลดลงเครื่องของคุณ', 100);
+                await new Promise(r => setTimeout(r, 100));
+
+                const cleanColorCode = state.bgColor.replace('#', '');
+                pdf.save(`${state.fileName}_BG_${cleanColorCode}.pdf`);
+
+                setProgress(false);
+                showToast('ดาวน์โหลดไฟล์ PDF ครบทุกหน้าเรียบร้อยแล้ว!', 'success');
+            } catch (err) {
+                console.error(err);
+                setProgress(false);
+                showToast('เกิดข้อผิดพลาดในการสร้าง PDF', 'error');
+            } finally {
+                state.isProcessing = false;
+            }
+        }
+
+        // Export: Download Single Page Image
+        function downloadSingleImage(index, format = 'png') {
+            const pageObj = state.originalPages[index];
+            if (!pageObj) return;
+
+            const tempCanvas = document.createElement('canvas');
+            processPageCanvas(pageObj.canvas, tempCanvas);
+
+            const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
+            const dataUrl = tempCanvas.toDataURL(mime, 0.95);
+            const cleanColorCode = state.bgColor.replace('#', '');
+            const pageSuffix = state.originalPages.length > 1 ? `_page${index + 1}` : '';
+
+            triggerDownload(dataUrl, `${state.fileName}_BG_${cleanColorCode}${pageSuffix}.${format}`);
+            showToast(`ดาวน์โหลดรูปภาพ (${format.toUpperCase()}) สำเร็จ`, 'success');
+        }
+
+        // Export: Download All Pages as Images (Single file or ZIP if multi-page)
+        async function exportAsImages(format = 'png') {
+            if (state.originalPages.length === 0 || state.isProcessing) return;
+
+            if (state.originalPages.length === 1) {
+                downloadSingleImage(0, format);
+                return;
+            }
+
+            state.isProcessing = true;
+            try {
+                const zip = new JSZip();
+                const total = state.originalPages.length;
+                const tempCanvas = document.createElement('canvas');
+                const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
+                const cleanColorCode = state.bgColor.replace('#', '');
+
+                for (let i = 0; i < total; i++) {
+                    setProgress(
+                        true,
+                        `กำลังเตรียมรูปภาพหน้าที่ ${i + 1} จาก ${total}`,
+                        `บีบอัดไฟล์ ${format.toUpperCase()} ความละเอียดสูง...`,
+                        ((i + 1) / total) * 90
+                    );
+                    await new Promise(r => setTimeout(r, 15));
+
+                    const pageObj = state.originalPages[i];
+                    processPageCanvas(pageObj.canvas, tempCanvas);
+
+                    const base64Data = tempCanvas.toDataURL(mime, 0.95).split(',')[1];
+                    const paddedNum = String(i + 1).padStart(3, '0');
+                    zip.file(`${state.fileName}_BG_${cleanColorCode}_page_${paddedNum}.${format}`, base64Data, { base64: true });
+                }
+
+                setProgress(true, 'กำลังสร้างไฟล์ ZIP...', 'รวมไฟล์ภาพทั้งหมดเพื่อดาวน์โหลดครั้งเดียว', 98);
+                const content = await zip.generateAsync({ type: 'blob' });
+                const url = URL.createObjectURL(content);
+                triggerDownload(url, `${state.fileName}_BG_${cleanColorCode}_all_${format}.zip`);
+                setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+                setProgress(false);
+                showToast(`ดาวน์โหลดไฟล์ ZIP รวมรูปภาพ ${total} หน้าสำเร็จ!`, 'success');
+            } catch (err) {
+                console.error(err);
+                setProgress(false);
+                showToast('เกิดข้อผิดพลาดในการสร้างไฟล์รูปภาพ', 'error');
+            } finally {
+                state.isProcessing = false;
+            }
+        }
+
+        function triggerDownload(url, filename) {
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        }
+
+        function updateSliderLabel() {
+            if (state.blendMode === 'replaceWhite') {
+                els.sliderLabel.textContent = 'ความไวในการจับสีขาว (Tolerance)';
+            } else {
+                els.sliderLabel.textContent = 'ความเข้มของสีพื้นหลัง';
+            }
+        }
+
+        // Event Listeners Setup
+        els.dropZone.addEventListener('click', () => els.fileInput.click());
+        els.btnChangeFile.addEventListener('click', () => els.fileInput.click());
+
+        els.fileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                handleFileSelect(e.target.files[0]);
+            }
+            e.target.value = ''; // allow re-selecting same file
+        });
+
+        // Drag & Drop events
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            els.dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+            });
+        });
+
+        els.dropZone.addEventListener('dragover', () => {
+            els.dropZone.classList.add('border-indigo-600', 'bg-indigo-50/70');
+        });
+
+        els.dropZone.addEventListener('dragleave', () => {
+            els.dropZone.classList.remove('border-indigo-600', 'bg-indigo-50/70');
+        });
+
+        els.dropZone.addEventListener('drop', (e) => {
+            els.dropZone.classList.remove('border-indigo-600', 'bg-indigo-50/70');
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                handleFileSelect(e.dataTransfer.files[0]);
+            }
+        });
+
+        // Color Picker & Hex Input Events
+        els.colorPicker.addEventListener('input', (e) => {
+            updateColor(e.target.value, true);
+        });
+
+        els.hexInput.addEventListener('input', (e) => {
+            const val = e.target.value;
+            if (normalizeHex(val)) {
+                updateColor(val, true);
+            }
+        });
+
+        els.hexInput.addEventListener('blur', () => {
+            // Revert to current valid state color if user typed invalid text
+            els.hexInput.value = state.bgColor;
+        });
+
+        els.btnCopyHex.addEventListener('click', () => {
+            els.hexInput.select();
+            document.execCommand('copy');
+            showToast(`คัดลอกโค้ดสี ${state.bgColor} แล้ว`, 'info');
+        });
+
+        els.presetSwatches.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const color = btn.dataset.color;
+                updateColor(color, true);
+            });
+        });
+
+        // Blend Mode & Slider Events
+        els.blendRadios.forEach(radio => {
+            radio.addEventListener('change', (e) => {
+                state.blendMode = e.target.value;
+                updateSliderLabel();
+                if (state.originalPages.length > 0) renderAllPreviews();
+            });
+        });
+
+        els.intensitySlider.addEventListener('input', (e) => {
+            state.intensity = parseInt(e.target.value, 10);
+            els.sliderValueDisplay.textContent = `${state.intensity}%`;
+            if (state.originalPages.length > 0) renderAllPreviews();
+        });
+
+        // Zoom Controls
+        els.btnZoomIn.addEventListener('click', () => {
+            state.zoom = Math.min(2.5, state.zoom + 0.2);
+            updateZoomDisplay();
+        });
+
+        els.btnZoomOut.addEventListener('click', () => {
+            state.zoom = Math.max(0.4, state.zoom - 0.2);
+            updateZoomDisplay();
+        });
+
+        els.btnFitWidth.addEventListener('click', () => {
+            state.zoom = 1.0;
+            updateZoomDisplay();
+        });
+
+        window.addEventListener('resize', () => {
+            if (state.originalPages.length > 0) updateZoomDisplay();
+        });
+
+        // Download Buttons
+        els.btnDownloadPDF.addEventListener('click', exportAsPDF);
+        els.btnDownloadPNG.addEventListener('click', () => exportAsImages('png'));
+        els.btnDownloadJPG.addEventListener('click', () => exportAsImages('jpg'));
+
+        // Reset Button
+        els.btnResetAll.addEventListener('click', () => {
+            state.originalPages = [];
+            state.fileType = null;
+            state.fileName = '';
+            els.previewScrollArea.innerHTML = '';
+            els.workspaceSection.classList.add('hidden');
+            els.workspaceSection.classList.remove('grid');
+            els.uploadSection.classList.remove('hidden');
+            updateColor('#E8F5E9', false);
+            state.intensity = 100;
+            els.intensitySlider.value = 100;
+            els.sliderValueDisplay.textContent = '100%';
+            showToast('รีเซ็ตระบบเรียบร้อยแล้ว', 'info');
+        });
+    </script>
+</body>
+</html>
